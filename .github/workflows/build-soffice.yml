@@ -23,19 +23,33 @@ jobs:
         run: |
           python3 configure.py --module desktop --platform native --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
-      - name: Apply Soffice branding & sanmo.vn watermark
+      - name: Apply Soffice branding, disable auto-update & add sanmo.vn watermark
         run: |
           python3 - <<'EOF'
           from pathlib import Path
+          import re
 
           pbx = Path("desktop-apps/macos/ONLYOFFICE.xcodeproj/project.pbxproj")
           if pbx.exists():
-              pbx.write_text(pbx.read_text().replace("PRODUCT_NAME = ONLYOFFICE;", "PRODUCT_NAME = Soffice;"))
+              txt = pbx.read_text()
+              txt = txt.replace("PRODUCT_NAME = ONLYOFFICE;", "PRODUCT_NAME = Soffice;")
+              txt = txt.replace("com.onlyoffice.desktopeditors", "vn.sanmo.soffice")
+              pbx.write_text(txt)
+
+          for plist in Path("desktop-apps/macos").rglob("Info.plist"):
+              ptxt = plist.read_text()
+              ptxt = re.sub(r"<key>SUFeedURL</key>\s*<string>.*?</string>", "<key>SUFeedURL</key><string></string>", ptxt, flags=re.S)
+              ptxt = re.sub(r"<key>SUEnableAutomaticChecks</key>\s*<true/>", "<key>SUEnableAutomaticChecks</key><false/>", ptxt)
+              plist.write_text(ptxt)
 
           brand = Path("build_tools/scripts/package_branding.py")
           if brand.exists():
               txt = brand.read_text()
+              txt = txt.replace('company_name = "ONLYOFFICE"', 'company_name = "Soffice"')
+              txt = txt.replace('publisher_name = "Ascensio System SIA"', 'publisher_name = "sanmo.vn"')
+              txt = txt.replace('cert_name = "Ascensio System SIA"', 'cert_name = "sanmo.vn"')
               txt = txt.replace('desktop_package_name = "ONLYOFFICE"', 'desktop_package_name = "Soffice"')
+              txt = re.sub(r'(sparkle_base_url|sparkle_enterprise_base_url|desktop_appcast_main_url|desktop_appcast_dev_url|s3_base_url)\s*=\s*".*?"', r'\1 = ""', txt)
               brand.write_text(txt)
 
           less = Path("web-apps/apps/common/main/resources/less/common.less")
@@ -87,16 +101,20 @@ jobs:
         run: |
           python configure.py --module desktop --platform win_64 --vs-version 2022 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
-      - name: Apply Soffice branding & sanmo.vn watermark
+      - name: Apply Soffice branding, disable auto-update & add sanmo.vn watermark
         shell: bash
         run: |
           python - <<'EOF'
           from pathlib import Path
+          import re
 
           vh = Path("desktop-apps/win-linux/src/version.h")
           if vh.exists():
               txt = vh.read_text()
+              txt = txt.replace('"Ascensio System SIA\\0"', '"sanmo.vn\\0"')
+              txt = txt.replace('"www.onlyoffice.com\\0"', '"sanmo.vn\\0"')
               txt = txt.replace('"ONLYOFFICE Desktop Editors\\0"', '"Soffice Desktop Editors\\0"')
+              txt = txt.replace('"Desktop Editors\\0"', '"Soffice\\0"')
               txt = txt.replace('"ONLYOFFICE\\0"', '"Soffice\\0"')
               vh.write_text(txt)
 
@@ -104,7 +122,10 @@ jobs:
           if brand.exists():
               txt = brand.read_text()
               txt = txt.replace('company_name = "ONLYOFFICE"', 'company_name = "Soffice"')
+              txt = txt.replace('publisher_name = "Ascensio System SIA"', 'publisher_name = "sanmo.vn"')
+              txt = txt.replace('cert_name = "Ascensio System SIA"', 'cert_name = "sanmo.vn"')
               txt = txt.replace('desktop_product_name = "Desktop Editors"', 'desktop_product_name = "Soffice"')
+              txt = re.sub(r'(sparkle_base_url|sparkle_enterprise_base_url|desktop_appcast_main_url|desktop_appcast_dev_url|s3_base_url)\s*=\s*".*?"', r'\1 = ""', txt)
               brand.write_text(txt)
 
           less = Path("web-apps/apps/common/main/resources/less/common.less")
