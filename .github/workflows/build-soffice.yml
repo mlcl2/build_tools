@@ -18,6 +18,11 @@ jobs:
           version: '5.15.2'
           arch: 'clang_64'
 
+      - name: Setup CMake 3.31.6 (avoid CMake 4.x breaking x265)
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '3.31.6'
+
       - name: Configure & Fetch ONLYOFFICE repos
         working-directory: build_tools
         run: |
@@ -89,11 +94,19 @@ jobs:
         with:
           path: build_tools
 
+      - name: Setup MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Setup Qt 5.15.2
         uses: jurplel/install-qt-action@v4
         with:
           version: '5.15.2'
           arch: 'win64_msvc2019_64'
+
+      - name: Setup CMake 3.31.6 (avoid CMake 4.x breaking x265)
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '3.31.6'
 
       - name: Install Pillow for custom installer artwork
         shell: bash
@@ -103,7 +116,16 @@ jobs:
         working-directory: build_tools
         shell: bash
         run: |
-          python configure.py --module desktop --platform win_64 --vs-version 2022 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
+          python - <<'EOF'
+          from pathlib import Path
+          cfg = Path("scripts/config.py")
+          txt = cfg.read_text(encoding="utf-8")
+          old = 'programFilesDir + "/Microsoft Visual Studio/2019/Community/VC/Auxiliary/Build"'
+          new = '"C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build"'
+          if old in txt:
+              cfg.write_text(txt.replace(old, new), encoding="utf-8")
+          EOF
+          python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
       - name: Apply Soffice branding, Vietnamese Inno Setup & sanmo.vn watermark
         shell: bash
