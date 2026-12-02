@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - name: Checkout build_tools
         uses: actions/checkout@v4
@@ -127,10 +127,12 @@ jobs:
 
           bp = Path("scripts/core_common/modules/boost.py")
           btxt = bp.read_text(encoding="utf-8")
+          btxt = btxt.replace('base.cmd("b2.exe", ["--clean"])', 'pass  # skip b2 --clean (causes address-model clash on VS2022)')
           old_b2 = 'base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "address-model=64", "install"])'
           new_b2 = 'import shutil\n      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")\n      if cl_path:\n        open("user-config.jam", "w").write(f\'using msvc : 14.2 : "{cl_path}" ;\\n\')\n      base.cmd("b2.exe", ["--user-config=user-config.jam", "--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'
           if old_b2 in btxt:
-              bp.write_text(btxt.replace(old_b2, new_b2), encoding="utf-8")
+              btxt = btxt.replace(old_b2, new_b2)
+          bp.write_text(btxt, encoding="utf-8")
           EOF
           python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
