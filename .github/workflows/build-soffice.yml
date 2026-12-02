@@ -95,39 +95,131 @@ jobs:
           version: '5.15.2'
           arch: 'win64_msvc2019_64'
 
+      - name: Install Pillow for custom installer artwork
+        shell: bash
+        run: pip install pillow
+
       - name: Configure & Fetch ONLYOFFICE repos
         working-directory: build_tools
         shell: bash
         run: |
           python configure.py --module desktop --platform win_64 --vs-version 2022 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
-      - name: Apply Soffice branding, disable auto-update & add sanmo.vn watermark
+      - name: Apply Soffice branding, Vietnamese Inno Setup & sanmo.vn watermark
         shell: bash
         run: |
           python - <<'EOF'
           from pathlib import Path
           import re
+          from PIL import Image, ImageDraw, ImageFont
 
+          # 1. Windows executable metadata
           vh = Path("desktop-apps/win-linux/src/version.h")
           if vh.exists():
-              txt = vh.read_text()
+              txt = vh.read_text(encoding="utf-8", errors="ignore")
               txt = txt.replace('"Ascensio System SIA\\0"', '"sanmo.vn\\0"')
               txt = txt.replace('"www.onlyoffice.com\\0"', '"sanmo.vn\\0"')
               txt = txt.replace('"ONLYOFFICE Desktop Editors\\0"', '"Soffice Desktop Editors\\0"')
               txt = txt.replace('"Desktop Editors\\0"', '"Soffice\\0"')
               txt = txt.replace('"ONLYOFFICE\\0"', '"Soffice\\0"')
-              vh.write_text(txt)
+              vh.write_text(txt, encoding="utf-8")
 
+          # 2. Build tools branding & disable updater URLs
           brand = Path("build_tools/scripts/package_branding.py")
           if brand.exists():
-              txt = brand.read_text()
+              txt = brand.read_text(encoding="utf-8")
               txt = txt.replace('company_name = "ONLYOFFICE"', 'company_name = "Soffice"')
               txt = txt.replace('publisher_name = "Ascensio System SIA"', 'publisher_name = "sanmo.vn"')
               txt = txt.replace('cert_name = "Ascensio System SIA"', 'cert_name = "sanmo.vn"')
               txt = txt.replace('desktop_product_name = "Desktop Editors"', 'desktop_product_name = "Soffice"')
               txt = re.sub(r'(sparkle_base_url|sparkle_enterprise_base_url|desktop_appcast_main_url|desktop_appcast_dev_url|s3_base_url)\s*=\s*".*?"', r'\1 = ""', txt)
-              brand.write_text(txt)
+              brand.write_text(txt, encoding="utf-8")
 
+          # 3. Inno Setup defines & Vietnamese Welcome UI
+          defs = Path("desktop-apps/package/inno/defines.iss")
+          if defs.exists():
+              dtxt = defs.read_text(encoding="utf-8", errors="ignore")
+              dtxt = dtxt.replace('"ONLYOFFICE"', '"Soffice"')
+              dtxt = dtxt.replace('"Desktop Editors"', '"Soffice"')
+              dtxt = dtxt.replace('"Ascensio System SIA"', '"sanmo.vn"')
+              dtxt = dtxt.replace('"https://www.onlyoffice.com/"', '"https://sanmo.vn/"')
+              dtxt = dtxt.replace('"https://www.onlyoffice.com/support.aspx"', '"https://sanmo.vn/"')
+              defs.write_text(dtxt, encoding="utf-8")
+
+          common_iss = Path("desktop-apps/package/inno/common.iss")
+          if common_iss.exists():
+              ctxt = common_iss.read_text(encoding="utf-8", errors="ignore")
+              ctxt = ctxt.replace("WizardStyle=classic dynamic", "WizardStyle=modern dynamic")
+              ctxt = ctxt.replace(
+                  "DisableWelcomePage        = no",
+                  "DisableWelcomePage        = no\nShowLanguageDialog        = no\nLanguageDetectionMethod   = none"
+              )
+              # Move Vietnamese to the top of [Languages] so installer opens in Vietnamese by default
+              ctxt = ctxt.replace("Name: vi; MessagesFile: compiler:Languages\\Vietnamese.isl;\n", "")
+              ctxt = ctxt.replace("Name: vi; MessagesFile: compiler:Languages\\Vietnamese.islu;\n", "")
+              ctxt = ctxt.replace(
+                  "[Languages]\n",
+                  "[Languages]\nName: vi; MessagesFile: compiler:Languages\\Vietnamese.isl;\n"
+              )
+              vi_messages = """
+          [Messages]
+          vi.SetupWindowTitle=Cài đặt Soffice
+          vi.WelcomeLabel1=Chào mừng đến với Soffice
+          vi.WelcomeLabel2=Bộ ứng dụng văn phòng miễn phí dành cho người Việt — Soạn thảo, Bảng tính, Trình chiếu & PDF.%n%nĐiểm mạnh nổi bật của Soffice:%n• Tương thích hoàn toàn với Microsoft Office (.docx, .xlsx, .pptx, .pdf)%n• Mở, chỉnh sửa và lưu giữ nguyên bố cục, công thức Excel, bảng biểu và slide%n• 100% Miễn phí — Không quảng cáo — Không cần đăng nhập tài khoản%n• Chạy offline hoàn toàn trên máy, bảo mật tuyệt đối dữ liệu cá nhân & doanh nghiệp%n• Giao diện tiếng Việt trực quan, hỗ trợ gõ tiếng Việt & kiểm tra chính tả%n%nNhấn Tiếp tục để cài đặt Soffice lên máy tính của bạn.
+          """
+              ctxt = ctxt + "\n" + vi_messages
+              common_iss.write_text(ctxt, encoding="utf-8")
+
+          # 4. Generate distinct Emerald-Teal & Slate Soffice sidebar artwork for all WizImage sizes
+          res_dir = Path("desktop-apps/package/inno/res")
+          if res_dir.exists():
+              def draw_sidebar(w, h, out_path):
+                  img = Image.new("RGBA", (w, h), (15, 118, 110, 255))
+                  draw = ImageDraw.Draw(img)
+                  for y in range(h):
+                      t = y / max(1, h - 1)
+                      r = int(13 * (1 - t) + 6 * t)
+                      g = int(148 * (1 - t) + 78 * t)
+                      b = int(136 * (1 - t) + 59 * t)
+                      draw.line([(0, y), (w, y)], fill=(r, g, b, 255))
+                  # Subtle geometric accent card
+                  pad = max(12, w // 10)
+                  box_h = int(h * 0.28)
+                  box_y = int(h * 0.14)
+                  draw.rounded_rectangle(
+                      [(w // 2 - box_h // 2, box_y), (w // 2 + box_h // 2, box_y + box_h)],
+                      radius=max(10, box_h // 5),
+                      fill=(255, 255, 255, 36),
+                      outline=(255, 255, 255, 180),
+                      width=max(2, w // 90)
+                  )
+                  # 3 color accent bars (Word Blue, Excel Green, Slide Orange)
+                  bar_y = int(h * 0.62)
+                  bar_w = max(16, (w - pad * 4) // 3)
+                  bar_h = max(6, h // 45)
+                  colors = [(59, 130, 246, 255), (34, 197, 94, 255), (249, 115, 22, 255)]
+                  for idx, col in enumerate(colors):
+                      bx = pad + idx * (bar_w + pad // 2)
+                      draw.rounded_rectangle([(bx, bar_y), (bx + bar_w, bar_y + bar_h)], radius=3, fill=col)
+                  # Text labels using default or truetype font
+                  try:
+                      f_big = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", max(18, w // 6))
+                      f_sub = ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf", max(10, w // 14))
+                  except Exception:
+                      f_big = ImageFont.load_default()
+                      f_sub = ImageFont.load_default()
+                  draw.text((w // 2, box_y + box_h // 2), "S", fill=(255, 255, 255, 255), font=f_big, anchor="mm")
+                  draw.text((w // 2, int(h * 0.50)), "Soffice", fill=(255, 255, 255, 255), font=f_big, anchor="mm")
+                  draw.text((w // 2, int(h * 0.72)), "Chuan Microsoft Office", fill=(209, 250, 229, 255), font=f_sub, anchor="mm")
+                  draw.text((w // 2, int(h * 0.88)), "sanmo.vn", fill=(255, 255, 255, 220), font=f_sub, anchor="mm")
+                  img.save(out_path)
+
+              for p in res_dir.glob("WizImage-*.png"):
+                  with Image.open(p) as im:
+                      w, h = im.size
+                  draw_sidebar(w, h, p)
+
+          # 5. Bottom-right subtle sanmo.vn watermark inside editor workspace
           less = Path("web-apps/apps/common/main/resources/less/common.less")
           if less.exists():
               watermark = """
@@ -144,7 +236,7 @@ jobs:
               user-select: none;
           }
           """
-              less.write_text(less.read_text() + watermark)
+              less.write_text(less.read_text(encoding="utf-8") + watermark, encoding="utf-8")
           EOF
 
       - name: Build Soffice (Windows)
