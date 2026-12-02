@@ -94,6 +94,11 @@ jobs:
         with:
           path: build_tools
 
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@v1
 
@@ -275,7 +280,9 @@ jobs:
       - name: Build Soffice (Windows)
         working-directory: build_tools
         shell: bash
-        run: python make.py
+        run: |
+          export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%/}"
+          python make.py
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
