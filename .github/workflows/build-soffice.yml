@@ -1,0 +1,138 @@
+name: Build Soffice (macOS & Windows)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout build_tools
+        uses: actions/checkout@v4
+        with:
+          path: build_tools
+
+      - name: Setup Qt 5.15.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: 'clang_64'
+
+      - name: Configure & Fetch ONLYOFFICE repos
+        working-directory: build_tools
+        run: |
+          python3 configure.py --module desktop --platform native --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
+
+      - name: Apply Soffice branding & sanmo.vn watermark
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          pbx = Path("desktop-apps/macos/ONLYOFFICE.xcodeproj/project.pbxproj")
+          if pbx.exists():
+              pbx.write_text(pbx.read_text().replace("PRODUCT_NAME = ONLYOFFICE;", "PRODUCT_NAME = Soffice;"))
+
+          brand = Path("build_tools/scripts/package_branding.py")
+          if brand.exists():
+              txt = brand.read_text()
+              txt = txt.replace('desktop_package_name = "ONLYOFFICE"', 'desktop_package_name = "Soffice"')
+              brand.write_text(txt)
+
+          less = Path("web-apps/apps/common/main/resources/less/common.less")
+          if less.exists():
+              watermark = """
+          body::after {
+              content: "sanmo.vn";
+              position: fixed;
+              right: 12px;
+              bottom: 24px;
+              font-size: 11px;
+              font-weight: 500;
+              color: rgba(100, 116, 139, 0.55);
+              pointer-events: none;
+              z-index: 99999;
+              user-select: none;
+          }
+          """
+              less.write_text(less.read_text() + watermark)
+          EOF
+
+      - name: Build Soffice (macOS)
+        working-directory: build_tools
+        run: python3 make.py
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Soffice-macOS
+          path: build_tools/out/
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout build_tools
+        uses: actions/checkout@v4
+        with:
+          path: build_tools
+
+      - name: Setup Qt 5.15.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: 'win64_msvc2019_64'
+
+      - name: Configure & Fetch ONLYOFFICE repos
+        working-directory: build_tools
+        shell: bash
+        run: |
+          python configure.py --module desktop --platform win_64 --vs-version 2022 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
+
+      - name: Apply Soffice branding & sanmo.vn watermark
+        shell: bash
+        run: |
+          python - <<'EOF'
+          from pathlib import Path
+
+          vh = Path("desktop-apps/win-linux/src/version.h")
+          if vh.exists():
+              txt = vh.read_text()
+              txt = txt.replace('"ONLYOFFICE Desktop Editors\\0"', '"Soffice Desktop Editors\\0"')
+              txt = txt.replace('"ONLYOFFICE\\0"', '"Soffice\\0"')
+              vh.write_text(txt)
+
+          brand = Path("build_tools/scripts/package_branding.py")
+          if brand.exists():
+              txt = brand.read_text()
+              txt = txt.replace('company_name = "ONLYOFFICE"', 'company_name = "Soffice"')
+              txt = txt.replace('desktop_product_name = "Desktop Editors"', 'desktop_product_name = "Soffice"')
+              brand.write_text(txt)
+
+          less = Path("web-apps/apps/common/main/resources/less/common.less")
+          if less.exists():
+              watermark = """
+          body::after {
+              content: "sanmo.vn";
+              position: fixed;
+              right: 12px;
+              bottom: 24px;
+              font-size: 11px;
+              font-weight: 500;
+              color: rgba(100, 116, 139, 0.55);
+              pointer-events: none;
+              z-index: 99999;
+              user-select: none;
+          }
+          """
+              less.write_text(less.read_text() + watermark)
+          EOF
+
+      - name: Build Soffice (Windows)
+        working-directory: build_tools
+        shell: bash
+        run: python make.py
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Soffice-Windows
+          path: build_tools/out/
