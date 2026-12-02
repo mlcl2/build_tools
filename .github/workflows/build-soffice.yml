@@ -145,6 +145,13 @@ jobs:
           if old_b2 in btxt:
               btxt = btxt.replace(old_b2, new_b2)
           bp.write_text(btxt, encoding="utf-8")
+
+          v8p = Path("scripts/core_common/modules/v8_89.py")
+          v8txt = v8p.read_text(encoding="utf-8")
+          old_v8 = 'def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):'
+          new_v8 = 'def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):\n  if os.path.isfile("build/vs_toolchain.py"):\n    vt = open("build/vs_toolchain.py").read()\n    vt = vt.replace("def GetVisualStudioVersion():", "def GetVisualStudioVersion():\\n  return \'2019\'\\ndef _orig_GetVisualStudioVersion():")\n    vt = vt.replace("def DetectVisualStudioPath():", "def DetectVisualStudioPath():\\n  if os.environ.get(\'GYP_MSVS_OVERRIDE_PATH\'): return os.environ[\'GYP_MSVS_OVERRIDE_PATH\']\\ndef _orig_DetectVisualStudioPath():")\n    open("build/vs_toolchain.py", "w").write(vt)'
+          if old_v8 in v8txt:
+              v8p.write_text(v8txt.replace(old_v8, new_v8), encoding="utf-8")
           EOF
           python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
