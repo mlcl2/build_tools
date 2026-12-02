@@ -118,18 +118,20 @@ jobs:
         run: |
           python - <<'EOF'
           from pathlib import Path
+          import os
           cfg = Path("scripts/config.py")
           txt = cfg.read_text(encoding="utf-8")
+          vs_build = os.path.join(os.environ.get("VSINSTALLDIR", "C:/Program Files/Microsoft Visual Studio/18/Enterprise"), "VC", "Auxiliary", "Build").replace("\\", "/")
           old = 'programFilesDir + "/Microsoft Visual Studio/2019/Community/VC/Auxiliary/Build"'
-          new = '"C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Auxiliary/Build"'
+          new = f'"{vs_build}"'
           if old in txt:
               cfg.write_text(txt.replace(old, new), encoding="utf-8")
 
           bp = Path("scripts/core_common/modules/boost.py")
           btxt = bp.read_text(encoding="utf-8")
-          btxt = btxt.replace('base.cmd("b2.exe", ["--clean"])', 'pass  # skip b2 --clean (causes address-model clash on VS2022)')
+          btxt = btxt.replace('base.cmd("b2.exe", ["--clean"])', 'pass  # skip b2 --clean')
           old_b2 = 'base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "address-model=64", "install"])'
-          new_b2 = 'import shutil\n      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")\n      if cl_path:\n        open("user-config.jam", "w").write(f\'using msvc : 14.2 : "{cl_path}" ;\\n\')\n      base.cmd("b2.exe", ["--user-config=user-config.jam", "--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'
+          new_b2 = 'import shutil\n      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")\n      vcvars = os.path.join(os.environ.get("VSINSTALLDIR", ""), "VC", "Auxiliary", "Build", "vcvarsall.bat").replace("\\\\", "/")\n      if cl_path:\n        cfg_line = f\'using msvc : 14.2 : "{cl_path}"\'\n        if os.path.isfile(vcvars):\n          cfg_line += f\' : <setup>"{vcvars}"\'\n        open("project-config.jam", "w").write(cfg_line + " ;\\n")\n      base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'
           if old_b2 in btxt:
               btxt = btxt.replace(old_b2, new_b2)
           bp.write_text(btxt, encoding="utf-8")
