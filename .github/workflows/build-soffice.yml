@@ -128,11 +128,7 @@ jobs:
           bp = Path("scripts/core_common/modules/boost.py")
           btxt = bp.read_text(encoding="utf-8")
           old_b2 = 'base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "address-model=64", "install"])'
-          new_b2 = '''import shutil
-      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")
-      if cl_path:
-        open("user-config.jam", "w").write(f'using msvc : 14.2 : "{cl_path}" ;\\n')
-      base.cmd("b2.exe", ["--user-config=user-config.jam", "--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'''
+          new_b2 = 'import shutil\n      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")\n      if cl_path:\n        open("user-config.jam", "w").write(f\'using msvc : 14.2 : "{cl_path}" ;\\n\')\n      base.cmd("b2.exe", ["--user-config=user-config.jam", "--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'
           if old_b2 in btxt:
               bp.write_text(btxt.replace(old_b2, new_b2), encoding="utf-8")
           EOF
