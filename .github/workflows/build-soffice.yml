@@ -323,9 +323,8 @@ jobs:
           """
               less.write_text(less.read_text(encoding="utf-8") + watermark, encoding="utf-8")
 
-          # 6. Patch MSVC 2026 (v18) removed stdext::make_checked_array_iterator in core (e.g. cryptopp/integer.cpp)
-          def strip_checked_iter(src):
-              needle = "stdext::make_checked_array_iterator("
+          # 6. Patch MSVC 2026 (v18) removed stdext::make_checked_array_iterator / make_unchecked_array_iterator in core
+          def strip_stdext_iter(src, needle, take_first_arg):
               out = []
               i = 0
               while True:
@@ -346,8 +345,11 @@ jobs:
                       elif ch == "," and depth == 1 and comma_idx == -1:
                           comma_idx = j
                       j += 1
-                  if depth == 0 and comma_idx != -1:
-                      out.append(src[idx + len(needle):comma_idx].strip())
+                  if depth == 0:
+                      if take_first_arg and comma_idx != -1:
+                          out.append(src[idx + len(needle):comma_idx].strip())
+                      else:
+                          out.append(src[idx + len(needle):j - 1].strip())
                   else:
                       out.append(src[idx:j])
                   i = j
@@ -356,11 +358,14 @@ jobs:
           for p in Path("core").rglob("*"):
               if p.suffix in (".cpp", ".h", ".hpp", ".c") and p.is_file():
                   t = p.read_text(encoding="utf-8", errors="ignore")
-                  if "make_checked_array_iterator" in t:
-                      t2 = strip_checked_iter(t)
-                      if t2 != t:
-                          p.write_text(t2, encoding="utf-8")
-                          print("Patched make_checked_array_iterator in", p)
+                  t2 = t
+                  if "make_checked_array_iterator" in t2:
+                      t2 = strip_stdext_iter(t2, "stdext::make_checked_array_iterator(", True)
+                  if "make_unchecked_array_iterator" in t2:
+                      t2 = strip_stdext_iter(t2, "stdext::make_unchecked_array_iterator(", False)
+                  if t2 != t:
+                      p.write_text(t2, encoding="utf-8")
+                      print("Patched stdext iterator in", p)
           EOF
 
       - name: Build Soffice (Windows)
