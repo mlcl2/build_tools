@@ -324,11 +324,40 @@ jobs:
               less.write_text(less.read_text(encoding="utf-8") + watermark, encoding="utf-8")
 
           # 6. Patch MSVC 2026 (v18) removed stdext::make_checked_array_iterator in core (e.g. cryptopp/integer.cpp)
+          def strip_checked_iter(src):
+              needle = "stdext::make_checked_array_iterator("
+              out = []
+              i = 0
+              while True:
+                  idx = src.find(needle, i)
+                  if idx == -1:
+                      out.append(src[i:])
+                      break
+                  out.append(src[i:idx])
+                  j = idx + len(needle)
+                  depth = 1
+                  comma_idx = -1
+                  while j < len(src) and depth > 0:
+                      ch = src[j]
+                      if ch == "(":
+                          depth += 1
+                      elif ch == ")":
+                          depth -= 1
+                      elif ch == "," and depth == 1 and comma_idx == -1:
+                          comma_idx = j
+                      j += 1
+                  if depth == 0 and comma_idx != -1:
+                      out.append(src[idx + len(needle):comma_idx].strip())
+                  else:
+                      out.append(src[idx:j])
+                  i = j
+              return "".join(out)
+
           for p in Path("core").rglob("*"):
               if p.suffix in (".cpp", ".h", ".hpp", ".c") and p.is_file():
                   t = p.read_text(encoding="utf-8", errors="ignore")
                   if "make_checked_array_iterator" in t:
-                      t2 = re.sub(r"stdext::make_checked_array_iterator\s*\(\s*([^,]+?)\s*,\s*[^)]+?\s*\)", r"\1", t)
+                      t2 = strip_checked_iter(t)
                       if t2 != t:
                           p.write_text(t2, encoding="utf-8")
                           print("Patched make_checked_array_iterator in", p)
