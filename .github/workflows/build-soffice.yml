@@ -2,9 +2,16 @@ name: Build Soffice (macOS & Windows)
 
 on:
   workflow_dispatch:
+    inputs:
+      build_macos:
+        description: 'Also build macOS (already succeeded in Run #18)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build-macos:
+    if: ${{ inputs.build_macos }}
     runs-on: macos-15-intel
     steps:
       - name: Checkout build_tools
@@ -93,6 +100,7 @@ jobs:
 
   build-windows-deps:
     runs-on: windows-latest
+    timeout-minutes: 150
     steps:
       - name: Checkout build_tools
         uses: actions/checkout@v4
@@ -117,6 +125,14 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Install Ninja (for heif Ninja Multi-Config)
+        shell: bash
+        run: |
+          if [ -n "$pythonLocation" ]; then
+            export PATH="$(cygpath -u "$pythonLocation"):$(cygpath -u "$pythonLocation")/Scripts:$PATH"
+          fi
+          python -m pip install ninja
 
       - name: Configure & Build 3dParty (Windows)
         working-directory: build_tools
@@ -161,6 +177,13 @@ jobs:
           htxt = htxt.replace('cmake_args_ext += ["-A", "x64"]', 'pass')
           hp.write_text(htxt, encoding="utf-8")
 
+          for mod in ["oo_brotli.py", "harfbuzz.py"]:
+              mp = Path(f"scripts/core_common/modules/{mod}")
+              if mp.exists():
+                  mtxt_mod = mp.read_text(encoding="utf-8")
+                  mtxt_mod = mtxt_mod.replace('"./make.py")', 'sys.executable, ["make.py"])')
+                  mp.write_text(mtxt_mod, encoding="utf-8")
+
           mk = Path("make.py")
           mtxt = mk.read_text(encoding="utf-8")
           mtxt = mtxt.replace("build_sln.make()", "sys.exit(0)  # stop after 3dParty")
@@ -173,6 +196,9 @@ jobs:
           fi
           export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%/}"
           export PYTHONUNBUFFERED=1
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_HTTP_LOW_SPEED_LIMIT=1000
+          export GIT_HTTP_LOW_SPEED_TIME=60
           python -u make.py
 
       - name: Save 3dParty cache
@@ -408,6 +434,9 @@ jobs:
           python --version
           export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%/}"
           export PYTHONUNBUFFERED=1
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_HTTP_LOW_SPEED_LIMIT=1000
+          export GIT_HTTP_LOW_SPEED_TIME=60
           python -u make.py
 
       - name: Upload Windows artifact
