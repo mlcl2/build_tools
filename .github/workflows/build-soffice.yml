@@ -133,6 +133,12 @@ jobs:
           if old in txt:
               cfg.write_text(txt.replace(old, new), encoding="utf-8")
 
+          bp_base = Path("scripts/base.py")
+          basetxt = bp_base.read_text(encoding="utf-8")
+          vs_ide = os.path.join(os.environ.get("VSINSTALLDIR", "C:/Program Files/Microsoft Visual Studio/18/Enterprise"), "Common7", "IDE").replace("\\", "\\\\")
+          basetxt = basetxt.replace('programFilesDir + "\\\\Microsoft Visual Studio\\\\2019\\\\Community\\\\Common7\\\\IDE"', f'"{vs_ide}"')
+          bp_base.write_text(basetxt, encoding="utf-8")
+
           bp = Path("scripts/core_common/modules/boost.py")
           btxt = bp.read_text(encoding="utf-8")
           btxt = btxt.replace('base.cmd("b2.exe", ["--clean"])', 'pass  # skip b2 --clean')
@@ -148,6 +154,12 @@ jobs:
           new_v8 = 'def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):\n  sdk_ver = os.environ.get("WindowsSDKVersion", "10.0.26100.0").strip("\\\\/")\n  for p_rel in ["build/vs_toolchain.py", "build/toolchain/win/setup_toolchain.py", "build/config/win/visual_studio_version.gni"]:\n    if os.path.isfile(p_rel):\n      t = open(p_rel).read().replace("10.0.19041.0", sdk_ver)\n      if "vs_toolchain.py" in p_rel:\n        t = t.replace("def GetVisualStudioVersion():", "def GetVisualStudioVersion():\\n  return \'2019\'\\ndef _orig_GetVisualStudioVersion():")\n        t = t.replace("def DetectVisualStudioPath():", "def DetectVisualStudioPath():\\n  if os.environ.get(\'GYP_MSVS_OVERRIDE_PATH\'): return os.environ[\'GYP_MSVS_OVERRIDE_PATH\']\\ndef _orig_DetectVisualStudioPath():")\n      open(p_rel, "w").write(t)'
           if old_v8 in v8txt:
               v8p.write_text(v8txt.replace(old_v8, new_v8), encoding="utf-8")
+
+          hp = Path("scripts/core_common/modules/heif.py")
+          htxt = hp.read_text(encoding="utf-8")
+          htxt = htxt.replace('"-G", f"Visual Studio {get_vs_version()}"', '"-G", "Ninja Multi-Config"')
+          htxt = htxt.replace('cmake_args_ext += ["-A", "x64"]', 'pass')
+          hp.write_text(htxt, encoding="utf-8")
 
           mk = Path("make.py")
           mtxt = mk.read_text(encoding="utf-8")
@@ -217,6 +229,12 @@ jobs:
           new = f'"{vs_build}"'
           if old in txt:
               cfg.write_text(txt.replace(old, new), encoding="utf-8")
+
+          bp_base = Path("scripts/base.py")
+          basetxt = bp_base.read_text(encoding="utf-8")
+          vs_ide = os.path.join(os.environ.get("VSINSTALLDIR", "C:/Program Files/Microsoft Visual Studio/18/Enterprise"), "Common7", "IDE").replace("\\", "\\\\")
+          basetxt = basetxt.replace('programFilesDir + "\\\\Microsoft Visual Studio\\\\2019\\\\Community\\\\Common7\\\\IDE"', f'"{vs_ide}"')
+          bp_base.write_text(basetxt, encoding="utf-8")
 
           bp = Path("scripts/core_common/modules/boost.py")
           btxt = bp.read_text(encoding="utf-8")
