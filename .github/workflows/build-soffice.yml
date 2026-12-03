@@ -29,7 +29,9 @@ jobs:
       - name: Configure & Fetch ONLYOFFICE repos
         working-directory: build_tools
         run: |
-          python3 configure.py --module desktop --platform native --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
+          QT_BASE_DIR="$(dirname "$(dirname "$(which qmake)")")"
+          echo "Using QT_BASE_DIR=$QT_BASE_DIR"
+          python3 configure.py --module desktop --platform native --qt-dir "$QT_BASE_DIR" --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
       - name: Apply Soffice branding, disable auto-update & add sanmo.vn watermark
         run: |
@@ -153,7 +155,9 @@ jobs:
           if old_v8 in v8txt:
               v8p.write_text(v8txt.replace(old_v8, new_v8), encoding="utf-8")
           EOF
-          python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$Qt5_DIR/.." --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
+          QT_BASE_DIR="$(dirname "$(dirname "$(which qmake)")")"
+          echo "Using QT_BASE_DIR=$QT_BASE_DIR"
+          python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$QT_BASE_DIR" --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
 
       - name: Apply Soffice branding, Vietnamese Inno Setup & sanmo.vn watermark
         shell: bash
