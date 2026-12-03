@@ -8,11 +8,6 @@ on:
         required: false
         default: false
         type: boolean
-      deps_run_id:
-        description: 'Run ID of prebuilt win64-3dparty cache (leave empty to rebuild 3dParty)'
-        required: false
-        default: '47131169819'
-        type: string
 
 jobs:
   build-macos:
@@ -103,10 +98,8 @@ jobs:
           name: Soffice-macOS
           path: build_tools/out/
 
-  build-windows-deps:
-    if: ${{ inputs.deps_run_id == '' }}
+  build-windows:
     runs-on: windows-latest
-    timeout-minutes: 150
     steps:
       - name: Checkout build_tools
         uses: actions/checkout@v4
@@ -132,15 +125,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Ninja (for heif Ninja Multi-Config)
+      - name: Install Pillow, Ninja & grunt-cli
         shell: bash
         run: |
           if [ -n "$pythonLocation" ]; then
             export PATH="$(cygpath -u "$pythonLocation"):$(cygpath -u "$pythonLocation")/Scripts:$PATH"
           fi
-          python -m pip install ninja
+          python -m pip install pillow ninja
+          npm install -g grunt-cli
 
-      - name: Configure & Build 3dParty (Windows)
+      - name: Configure & Fetch ONLYOFFICE repos
         working-directory: build_tools
         shell: bash
         run: |
@@ -189,113 +183,12 @@ jobs:
                   mtxt_mod = mp.read_text(encoding="utf-8")
                   mtxt_mod = mtxt_mod.replace('"./make.py")', 'sys.executable, ["make.py"])')
                   mp.write_text(mtxt_mod, encoding="utf-8")
-
-          mk = Path("make.py")
-          mtxt = mk.read_text(encoding="utf-8")
-          mtxt = mtxt.replace("build_sln.make()", "sys.exit(0)  # stop after 3dParty")
-          mk.write_text(mtxt, encoding="utf-8")
-          EOF
-          QT_BASE_DIR="$(dirname "$(dirname "$(dirname "$(which qmake)")")")"
-          python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$QT_BASE_DIR" --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
-          if [ -n "$pythonLocation" ]; then
-            export PATH="$(cygpath -u "$pythonLocation"):$(cygpath -u "$pythonLocation")/Scripts:$PATH"
-          fi
-          export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%/}"
-          export PYTHONUNBUFFERED=1
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_HTTP_LOW_SPEED_LIMIT=1000
-          export GIT_HTTP_LOW_SPEED_TIME=60
-          python -u make.py
-
-      - name: Save 3dParty cache
-        uses: actions/cache/save@v4
-        with:
-          path: core/Common/3dParty
-          key: win64-3dparty-${{ github.run_id }}
-
-  build-windows:
-    needs: build-windows-deps
-    if: ${{ !failure() && !cancelled() && (needs.build-windows-deps.result == 'success' || inputs.deps_run_id != '') }}
-    runs-on: windows-latest
-    steps:
-      - name: Checkout build_tools
-        uses: actions/checkout@v4
-        with:
-          path: build_tools
-
-      - name: Setup MSVC Developer Command Prompt
-        uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Setup Qt 5.15.2
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '5.15.2'
-          arch: 'win64_msvc2019_64'
-
-      - name: Setup CMake 3.31.6 (avoid CMake 4.x breaking x265)
-        uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: '3.31.6'
-
-      - name: Setup Python 3.11 (after Qt so python.exe is 3.11, not 3.15)
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Pillow & grunt-cli
-        shell: bash
-        run: |
-          pip install pillow
-          npm install -g grunt-cli
-
-      - name: Configure & Fetch ONLYOFFICE repos
-        working-directory: build_tools
-        shell: bash
-        run: |
-          python - <<'EOF'
-          from pathlib import Path
-          import os
-          cfg = Path("scripts/config.py")
-          txt = cfg.read_text(encoding="utf-8")
-          vs_build = os.path.join(os.environ.get("VSINSTALLDIR", "C:/Program Files/Microsoft Visual Studio/18/Enterprise"), "VC", "Auxiliary", "Build").replace("\\", "/")
-          old = 'programFilesDir + "/Microsoft Visual Studio/2019/Community/VC/Auxiliary/Build"'
-          new = f'"{vs_build}"'
-          if old in txt:
-              cfg.write_text(txt.replace(old, new), encoding="utf-8")
-
-          bp_base = Path("scripts/base.py")
-          basetxt = bp_base.read_text(encoding="utf-8")
-          vs_ide = os.path.join(os.environ.get("VSINSTALLDIR", "C:/Program Files/Microsoft Visual Studio/18/Enterprise"), "Common7", "IDE").replace("\\", "\\\\")
-          basetxt = basetxt.replace('programFilesDir + "\\\\Microsoft Visual Studio\\\\2019\\\\Community\\\\Common7\\\\IDE"', f'"{vs_ide}"')
-          bp_base.write_text(basetxt, encoding="utf-8")
-
-          bp = Path("scripts/core_common/modules/boost.py")
-          btxt = bp.read_text(encoding="utf-8")
-          btxt = btxt.replace('base.cmd("b2.exe", ["--clean"])', 'pass  # skip b2 --clean')
-          old_b2 = 'base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "address-model=64", "install"])'
-          new_b2 = 'import shutil\n      cl_path = (shutil.which("cl.exe") or shutil.which("cl") or "").replace("\\\\", "/")\n      vcvars = os.path.join(os.environ.get("VSINSTALLDIR", ""), "VC", "Auxiliary", "Build", "vcvarsall.bat").replace("\\\\", "/")\n      if cl_path:\n        cfg_line = f\'using msvc : 14.2 : "{cl_path}"\'\n        if os.path.isfile(vcvars):\n          cfg_line += f\' : <setup>"{vcvars}"\'\n        open("project-config.jam", "w").write(cfg_line + " ;\\n")\n      base.cmd("b2.exe", ["--prefix=./../build/win_64", "link=static", "--with-filesystem", "--with-system", "--with-date_time", "--with-regex", "--toolset=" + win_toolset, "architecture=x86", "address-model=64", "install"])'
-          if old_b2 in btxt:
-              btxt = btxt.replace(old_b2, new_b2)
-          bp.write_text(btxt, encoding="utf-8")
-
-          v8p = Path("scripts/core_common/modules/v8_89.py")
-          v8txt = v8p.read_text(encoding="utf-8")
-          old_v8 = 'def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):'
-          new_v8 = 'def ninja_windows_make(args, is_64=True, is_debug=False, is_arm=False):\n  sdk_ver = os.environ.get("WindowsSDKVersion", "10.0.26100.0").strip("\\\\/")\n  for p_rel in ["build/vs_toolchain.py", "build/toolchain/win/setup_toolchain.py", "build/config/win/visual_studio_version.gni"]:\n    if os.path.isfile(p_rel):\n      t = open(p_rel).read().replace("10.0.19041.0", sdk_ver)\n      if "vs_toolchain.py" in p_rel:\n        t = t.replace("def GetVisualStudioVersion():", "def GetVisualStudioVersion():\\n  return \'2019\'\\ndef _orig_GetVisualStudioVersion():")\n        t = t.replace("def DetectVisualStudioPath():", "def DetectVisualStudioPath():\\n  if os.environ.get(\'GYP_MSVS_OVERRIDE_PATH\'): return os.environ[\'GYP_MSVS_OVERRIDE_PATH\']\\ndef _orig_DetectVisualStudioPath():")\n      open(p_rel, "w").write(t)'
-          if old_v8 in v8txt:
-              v8p.write_text(v8txt.replace(old_v8, new_v8), encoding="utf-8")
           EOF
           QT_BASE_DIR="$(dirname "$(dirname "$(dirname "$(which qmake)")")")"
           echo "Using QT_BASE_DIR=$QT_BASE_DIR"
           python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$QT_BASE_DIR" --update 1 --branding-name "Soffice" --branding-url "https://sanmo.vn"
           python -u -c "import sys; sys.path.append('scripts'); import config, base; config.parse(); config.parse_defaults(); base.update_repositories(base.get_repositories())"
           python configure.py --module desktop --platform win_64 --vs-version 2019 --qt-dir "$QT_BASE_DIR" --update 0 --branding-name "Soffice" --branding-url "https://sanmo.vn"
-
-      - name: Restore 3dParty cache
-        uses: actions/cache/restore@v4
-        with:
-          path: core/Common/3dParty
-          key: win64-3dparty-${{ inputs.deps_run_id || github.run_id }}
 
       - name: Apply Soffice branding, Vietnamese Inno Setup & sanmo.vn watermark
         shell: bash
