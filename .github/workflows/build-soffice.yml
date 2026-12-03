@@ -8,6 +8,11 @@ on:
         required: false
         default: false
         type: boolean
+      deps_run_id:
+        description: 'Run ID of prebuilt win64-3dparty cache (leave empty to rebuild 3dParty)'
+        required: false
+        default: '47131169819'
+        type: string
 
 jobs:
   build-macos:
@@ -99,6 +104,7 @@ jobs:
           path: build_tools/out/
 
   build-windows-deps:
+    if: ${{ inputs.deps_run_id == '' }}
     runs-on: windows-latest
     timeout-minutes: 150
     steps:
@@ -209,6 +215,7 @@ jobs:
 
   build-windows:
     needs: build-windows-deps
+    if: ${{ !failure() && !cancelled() && (needs.build-windows-deps.result == 'success' || inputs.deps_run_id != '') }}
     runs-on: windows-latest
     steps:
       - name: Checkout build_tools
@@ -288,7 +295,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: core/Common/3dParty
-          key: win64-3dparty-${{ github.run_id }}
+          key: win64-3dparty-${{ inputs.deps_run_id || github.run_id }}
 
       - name: Apply Soffice branding, Vietnamese Inno Setup & sanmo.vn watermark
         shell: bash
@@ -422,6 +429,16 @@ jobs:
           }
           """
               less.write_text(less.read_text(encoding="utf-8") + watermark, encoding="utf-8")
+
+          # 6. Patch MSVC 2026 (v18) removed stdext::make_checked_array_iterator in core (e.g. cryptopp/integer.cpp)
+          for p in Path("core").rglob("*"):
+              if p.suffix in (".cpp", ".h", ".hpp", ".c") and p.is_file():
+                  t = p.read_text(encoding="utf-8", errors="ignore")
+                  if "make_checked_array_iterator" in t:
+                      t2 = re.sub(r"stdext::make_checked_array_iterator\s*\(\s*([^,]+?)\s*,\s*[^)]+?\s*\)", r"\1", t)
+                      if t2 != t:
+                          p.write_text(t2, encoding="utf-8")
+                          print("Patched make_checked_array_iterator in", p)
           EOF
 
       - name: Build Soffice (Windows)
