@@ -173,7 +173,7 @@ jobs:
 
           hp = Path("scripts/core_common/modules/heif.py")
           htxt = hp.read_text(encoding="utf-8")
-          htxt = htxt.replace('"-G", f"Visual Studio {get_vs_version()}"', '"-G", "Ninja Multi-Config"')
+          htxt = htxt.replace('"-G", f"Visual Studio {get_vs_version()}"', '"-G", "Ninja Multi-Config", "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"')
           htxt = htxt.replace('cmake_args_ext += ["-A", "x64"]', 'pass')
           hp.write_text(htxt, encoding="utf-8")
 
@@ -374,7 +374,7 @@ jobs:
         working-directory: build_tools
         shell: bash
         run: |
-          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
+          export PATH="/c/Strawberry/perl/bin:$PATH"
           if [ -n "$pythonLocation" ]; then
             export PATH="$(cygpath -u "$pythonLocation"):$(cygpath -u "$pythonLocation")/Scripts:$PATH"
           fi
