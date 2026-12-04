@@ -380,7 +380,7 @@ jobs:
           export PYTHONUNBUFFERED=1
           export GIT_TERMINAL_PROMPT=0
           export GIT_HTTP_LOW_SPEED_LIMIT=1000
-          export GIT_HTTP_LOW_SPEED_TIME=60
+          export GIT_HTTP_LOW_SPEED_TIME=600
           python -u make.py
 
       - name: Upload Windows artifact
