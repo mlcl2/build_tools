@@ -363,6 +363,8 @@ jobs:
                       t2 = strip_stdext_iter(t2, "stdext::make_checked_array_iterator(", True)
                   if "make_unchecked_array_iterator" in t2:
                       t2 = strip_stdext_iter(t2, "stdext::make_unchecked_array_iterator(", False)
+                  if "WINAPI_FAMILY_ONE_PARTITION" in t2:
+                      t2 = t2.replace("defined(WINAPI_FAMILY_PARTITION)", "defined(WINAPI_FAMILY_ONE_PARTITION)")
                   if t2 != t:
                       p.write_text(t2, encoding="utf-8")
                       print("Patched stdext iterator in", p)
