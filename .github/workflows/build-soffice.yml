@@ -355,19 +355,30 @@ jobs:
                   i = j
               return "".join(out)
 
-          for p in Path("core").rglob("*"):
-              if p.suffix in (".cpp", ".h", ".hpp", ".c") and p.is_file():
-                  t = p.read_text(encoding="utf-8", errors="ignore")
-                  t2 = t
-                  if "make_checked_array_iterator" in t2:
-                      t2 = strip_stdext_iter(t2, "stdext::make_checked_array_iterator(", True)
-                  if "make_unchecked_array_iterator" in t2:
-                      t2 = strip_stdext_iter(t2, "stdext::make_unchecked_array_iterator(", False)
-                  if "WINAPI_FAMILY_ONE_PARTITION" in t2:
-                      t2 = t2.replace("defined(WINAPI_FAMILY_PARTITION)", "defined(WINAPI_FAMILY_ONE_PARTITION)")
-                  if t2 != t:
-                      p.write_text(t2, encoding="utf-8")
-                      print("Patched stdext iterator in", p)
+          import shutil
+          scan_roots = [Path("core"), Path("desktop-sdk"), Path("desktop-apps")]
+          qmake_exe = shutil.which("qmake")
+          if qmake_exe:
+              qt_inc = Path(qmake_exe).parent.parent / "include"
+              if qt_inc.exists():
+                  scan_roots.append(qt_inc)
+
+          for root in scan_roots:
+              if not root.exists():
+                  continue
+              for p in root.rglob("*"):
+                  if p.suffix in (".cpp", ".h", ".hpp", ".c") and p.is_file():
+                      t = p.read_text(encoding="utf-8", errors="ignore")
+                      t2 = t
+                      if "make_checked_array_iterator" in t2:
+                          t2 = strip_stdext_iter(t2, "stdext::make_checked_array_iterator(", True)
+                      if "make_unchecked_array_iterator" in t2:
+                          t2 = strip_stdext_iter(t2, "stdext::make_unchecked_array_iterator(", False)
+                      if "WINAPI_FAMILY_ONE_PARTITION" in t2:
+                          t2 = t2.replace("defined(WINAPI_FAMILY_PARTITION)", "defined(WINAPI_FAMILY_ONE_PARTITION)")
+                      if t2 != t:
+                          p.write_text(t2, encoding="utf-8")
+                          print("Patched stdext/winapi in", p)
           EOF
 
       - name: Build Soffice (Windows)
