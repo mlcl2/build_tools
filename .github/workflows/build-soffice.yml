@@ -374,9 +374,11 @@ jobs:
         working-directory: build_tools
         shell: bash
         run: |
+          export PATH="/c/Strawberry/perl/bin:/c/Strawberry/c/bin:$PATH"
           if [ -n "$pythonLocation" ]; then
             export PATH="$(cygpath -u "$pythonLocation"):$(cygpath -u "$pythonLocation")/Scripts:$PATH"
           fi
+          perl -v | head -n 3
           python --version
           export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%/}"
           export PYTHONUNBUFFERED=1
